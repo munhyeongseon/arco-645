@@ -2,4 +2,44 @@ const assert=require('node:assert/strict'),E=require('./engine.js'),d=E.validate
 const a=E.generate(d), b=E.generate(d);assert.equal(d.length,1251);assert.deepEqual(a.games,b.games);assert.deepEqual(a.games.map(x=>x.numbers),[[1,2,6,27,31,36],[3,7,11,38,43,45],[6,11,21,33,38,40],[13,18,27,28,31,42],[13,18,27,28,31,38]]);assert(Math.abs(a.probabilities.ising[10]-.13610782542066022)<1e-12);assert(Math.abs(a.probabilities.cb50[17]-.1489466274898524)<1e-12);
 for(const n of [500,1249,1250,1251]){const r=E.generate(d.slice(0,n));assert.equal(r.round,n+1);assert.equal(r.games.length,5);for(const g of r.games)assert.equal(new Set(g.numbers).size,6);for(const [i,j] of [[0,1],[2,3]])assert.equal(r.games[i].numbers.filter(x=>r.games[j].numbers.includes(x)).length,0);for(const q of Object.values(r.probabilities))assert(Math.abs(q.reduce((x,y)=>x+y,0)-6)<1e-8);}
 const real={numbers:[1,2,3,4,5,6],bonus:7};for(const [ticket,rank] of [[[1,2,3,4,5,6],1],[[1,2,3,4,5,7],2],[[1,2,3,4,5,8],3],[[1,2,3,4,8,9],4],[[1,2,3,8,9,10],5],[[1,2,8,9,10,11],0]])assert.equal(E.rank(ticket,real).rank,rank);
-const invalid=structuredClone(d);invalid[0].numbers[0]=46;assert.throws(()=>E.validate(invalid));const conflict=structuredClone(d);conflict[0].bonus=Array.from({length:45},(_,i)=>i+1).find(n=>!conflict[0].numbers.includes(n)&&n!==conflict[0].bonus);assert.throws(()=>E.merge(d,conflict));assert.equal(E.merge(d,d.slice(0,1250)).length,1251);assert.equal(E.merge(d.slice(0,1250),d).length,1251);const prev=E.generate(d.slice(0,1250));prev.kind='prospective';assert.deepEqual(E.metrics([prev],d).map(m=>m.n),[2,2,1]);assert.equal(E.metrics([{...prev,kind:'imported'}],d)[0].n,0);console.log('PASS: data, original 4 tickets, hybrid, marginal probabilities, deterministic output, no overlaps within M1/M2, all prize ranks, invalid/conflicting/stale data, prospective KPI');
+const invalid=structuredClone(d);invalid[0].numbers[0]=46;assert.throws(()=>E.validate(invalid));const conflict=structuredClone(d);conflict[0].bonus=Array.from({length:45},(_,i)=>i+1).find(n=>!conflict[0].numbers.includes(n)&&n!==conflict[0].bonus);assert.throws(()=>E.merge(d,conflict));assert.equal(E.merge(d,d.slice(0,1250)).length,1251);assert.equal(E.merge(d.slice(0,1250),d).length,1251);const prev=E.generate(d.slice(0,1250));prev.kind='prospective';assert.deepEqual(E.metrics([prev],d).map(m=>m.n),[2,2,1]);assert.equal(E.metrics([{...prev,kind:'imported'}],d)[0].n,0);
+const R=require('./engine_v05.js'),App=require('./app.js');
+const v5=R.generate(d),v5b=R.generate(d);
+assert.equal(v5.version,'0.5.0-research');assert.equal(v5.games.length,10);assert.deepEqual(v5.games,v5b.games);
+assert.deepEqual(v5.games.slice(0,5).map(x=>x.numbers),a.games.map(x=>x.numbers));
+assert.deepEqual(v5.games.map(g=>[g.id,g.model]),[['A',1],['B',1],['C',2],['D',2],['E',3],['F',3],['G',4],['H',4],['I',5],['J',5]]);
+assert.deepEqual(v5.games.slice(5).map(x=>x.numbers),[[1,15,16,22,42,44],[5,9,17,30,39,41],[4,8,10,26,37,43],[8,9,10,24,36,41],[12,13,18,27,34,45]]);
+for(const g of v5.games){assert.equal(g.numbers.length,6);assert.equal(new Set(g.numbers).size,6);for(const n of g.numbers)assert(n>=1&&n<=45)}
+for(const pair of [[0,1],[2,3],[4,5],[6,7],[8,9]])assert.equal(v5.games[pair[0]].numbers.filter(n=>v5.games[pair[1]].numbers.includes(n)).length,0);
+for(const k of ['uniform','ising','cb50','hybrid','ai_long','ai_recent','inf_temporal','inf_graph'])assert(Math.abs(v5.probabilities[k].reduce((x,y)=>x+y,0)-6)<1e-7);
+const bt=R.backtest(d.slice(0,501));
+assert.equal(bt.rounds,1);assert.equal(bt.summary.length,5);
+for(const s of bt.summary){assert.equal(s.games,2);assert.equal(s.kpi,s.mean/.8*100);assert.equal(s.three,s.hist.slice(3).reduce((x,y)=>x+y,0))}
+assert.deepEqual(Object.keys(bt.distributions).sort(),['ai_long','ai_recent','inf_graph','inf_temporal']);
+const stamp='2026-11-27T05:10:00.000Z';
+const seeded=App.ensure1252([],d,stamp);
+const row=seeded.records.find(r=>r.round===1252);
+assert.deepEqual(row.games.map(g=>g.numbers),a.games.map(g=>g.numbers));
+assert.equal(row.createdAt,null);assert.equal(row.kind,'imported');assert.equal(row.version,'0.4.0');
+assert.deepEqual(row.v05.games.map(g=>g.numbers),v5.games.slice(5).map(g=>g.numbers));
+assert.equal(row.v05.version,'0.5.0-research');assert.equal(row.v05.createdAt,stamp);assert.equal(row.v05.kpi,undefined);
+const again=App.ensure1252(seeded.records,d,'2099-01-01T00:00:00.000Z');
+assert.equal(again.changed,false);assert.equal(again.records.find(r=>r.round===1252).v05.createdAt,stamp);
+const older=E.generate(d.slice(0,800));older.kind='prospective';older.createdAt='2026-01-01T00:00:00.000Z';
+const kept=App.ensure1252([older],d,stamp).records.find(r=>r.round===801);
+assert.equal(kept.v05,undefined);assert.deepEqual(kept.games,older.games);assert.equal(kept.createdAt,older.createdAt);
+const custom=E.generate(d.slice(0,1251));custom.kind='prospective';custom.createdAt='2026-11-20T00:00:00.000Z';custom.games=custom.games.map(g=>({...g,numbers:g.numbers.slice()}));custom.games[0].numbers=[1,2,3,4,5,6];
+const kept1252=App.ensure1252([custom],d,stamp).records.find(r=>r.round===1252);
+assert.deepEqual(kept1252.games[0].numbers,[1,2,3,4,5,6]);assert.deepEqual(kept1252.games.slice(1),custom.games.slice(1));
+assert.equal(kept1252.kind,'prospective');assert.equal(kept1252.createdAt,custom.createdAt);assert.equal(kept1252.v05.kpi,undefined);
+assert(App.validRecord(row));assert(App.validRecord(older));assert(App.validRecord({...v5,kind:'prospective'}));
+const draws501=Array.from({length:501},(_,i)=>({round:i+1,numbers:[1,2,3,4,5,6],bonus:7}));
+const sample={round:501,kind:'prospective',games:[{id:'A',model:1,numbers:[1,2,3,4,5,6]},{id:'B',model:1,numbers:[7,8,9,10,11,12]},{id:'C',model:2,numbers:[1,2,3,7,8,9]},{id:'D',model:2,numbers:[10,11,12,13,14,15]},{id:'E',model:3,numbers:[1,2,7,8,9,10]}],v05:{version:'0.5.0-research',createdAt:stamp,games:[{id:'F',model:3,numbers:[3,4,5,6,11,12]},{id:'G',model:4,numbers:[1,2,3,4,5,7]},{id:'H',model:4,numbers:[8,9,10,11,12,13]},{id:'I',model:5,numbers:[1,7,8,9,10,11]},{id:'J',model:5,numbers:[2,3,4,12,13,14]}]}};
+assert.deepEqual(App.metrics5([sample],draws501).map(m=>m.n),[2,2,1,0,0]);
+assert.deepEqual(App.metrics5([{...sample,v05:{...sample.v05,kpi:true}}],draws501).map(m=>[m.n,m.mean]),[[2,3],[2,1.5],[2,3],[2,2.5],[2,2]]);
+assert.deepEqual(E.metrics([sample],draws501).map(m=>m.n),[2,2,1]);
+const backup=E.generate(d.slice(0,900));backup.kind='prospective';
+assert.deepEqual(App.restoreRecords([row],[backup]).map(r=>r.round).sort((x,y)=>x-y),[901,1252]);
+assert.equal(App.restoreRecords([row],[backup]).find(r=>r.round===1252).v05.createdAt,stamp);
+assert.throws(()=>App.restoreRecords([row],[{...row,games:row.games.map((g,i)=>i?g:{...g,numbers:[1,2,3,4,5,6]})}]));
+console.log('PASS: v0.4 compatibility, 1252 A-E preserved, F-J reproducible, 5 models / 10 games, ranges, model KPI, backup restore, no retroactive fill');

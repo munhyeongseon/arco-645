@@ -34,7 +34,7 @@ jobs:
       - name: Prepare public files
         run: |
           mkdir site
-          cp index.html style.css engine.js app.js draws.json manifest.webmanifest sw.js icon-192.png icon-512.png site/
+          cp index.html style.css engine.js engine_v04.js engine_v05.js app.js draws.json manifest.webmanifest sw.js icon-192.png icon-512.png site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
